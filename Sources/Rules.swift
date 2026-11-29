@@ -56,6 +56,11 @@ enum Rules {
         if let cmp = comparison(msg, products: products) {
             return (cmp, nil)
         }
+        // 1d2. 排序榜（价格最低的前20个 / 库存最多的前10个）
+        if let ranked = rankReply(msg, products: products) {
+            return ranked
+        }
+
         // 1e. 价格区间
         if let pr = priceRange(msg) {
             return pricePage(RuleTurn(kind: "price", low: pr.0, high: pr.1), products: products, size: pageSize)
@@ -959,6 +964,84 @@ enum Rules {
             lines.append("—— 还有 \(pool.count - next.shown) 款，继续说「还有吗」")
         }
         return (lines.joined(separator: "\n"), next)
+    }
+
+    // MARK: - 排序榜（最便宜的前 20 个 / 库存最多的前 10 个）
+
+    static func rankReply(_ msg: String, products: [Product]) -> (String?, RuleTurn?)? {
+        let rankPrice = (msg.contains("价") || msg.contains("便宜") || msg.contains("贵"))
+            && (msg.contains("最低") || msg.contains("最高") || msg.contains("最便宜")
+                || msg.contains("最贵") || msg.contains("最划算"))
+        let rankQty = msg.contains("库存")
+            && (msg.contains("最多") || msg.contains("最少") || msg.contains("最低") || msg.contains("最高"))
+        guard rankPrice || rankQty else { return nil }
+
+        // 升序/降序
+        let ascending: Bool
+        if rankQty {
+            ascending = msg.contains("最少") || msg.contains("最低")
+        } else {
+            ascending = msg.contains("最低") || msg.contains("最便宜") || msg.contains("划算")
+        }
+
+        // 前 N
+        var limit = 20
+        let patterns = ["(?:前|top|TOP|前\\s*)\\s*(\\d{1,3})", "(\\d{1,3})\\s*(?:个|款|名)"]
+        for pat in patterns {
+            guard let regex = try? NSRegularExpression(pattern: pat) else { continue }
+            let ns = msg as NSString
+            if let m = regex.firstMatch(in: msg, range: NSRange(location: 0, length: ns.length)),
+               m.numberOfRanges > 1, let v = Int(ns.substring(with: m.range(at: 1))), v > 0 {
+                limit = min(v, 50)
+                break
+            }
+        }
+
+        let prefixes = prefixFilters(msg)
+        let onlyInStock = msg.contains("有货") || msg.contains("有库存")
+
+        var pool = products.filter { p in
+            if rankQty {
+                guard let q = p.qty else { return false }
+                if onlyInStock, q <= 0 { return false }
+            } else {
+                guard p.price != nil else { return false }
+                if onlyInStock, (p.qty ?? 0) <= 0 { return false }
+            }
+            if !prefixes.isEmpty {
+                var ok = false
+                for pre in prefixes where p.sku.hasPrefix(pre) { ok = true; break }
+                if !ok { return false }
+            }
+            return true
+        }
+
+        pool.sort { a, b in
+            let va = rankQty ? (a.qty ?? 0) : (a.price ?? 0)
+            let vb = rankQty ? (b.qty ?? 0) : (b.price ?? 0)
+            return ascending ? va < vb : va > vb
+        }
+
+        guard !pool.isEmpty else { return ("没有符合条件的款。", nil) }
+
+        let field = rankQty ? "库存" : "价格"
+        let dir = ascending ? "最低" : "最高"
+        let prefixText = prefixes.isEmpty ? "" : prefixes.map { "\($0) 开头" }.joined(separator: "或") + "的"
+        var lines = ["\(prefixText)\(field)\(dir)的前 \(min(limit, pool.count)) 个（共 \(pool.count) 个符合条件的）："]
+
+        for p in pool.prefix(limit) {
+            if rankQty {
+                let q = Int(p.qty ?? 0)
+                let price = p.priceText?.isEmpty == false ? p.priceText! : "未填"
+                lines.append("\(p.sku)  \(q) 码（价格 \(price)）")
+            } else {
+                lines.append("\(p.sku)  \(formatPrice(p.price ?? 0))（库存 \(p.qty.map { "\(Int($0)) 码" } ?? "未填")）")
+            }
+        }
+
+        var turn = RuleTurn(kind: "note")
+        turn.skus = pool.prefix(limit).map { $0.sku }
+        return (lines.joined(separator: "\n"), turn)
     }
 
     // MARK: - 比较
