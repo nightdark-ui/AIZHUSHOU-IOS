@@ -861,6 +861,14 @@ final class AppStore: ObservableObject {
             line.lowConfidence = result.turn?.lowConfidence ?? false
             line.quickReplies = result.turn?.quick ?? []
             line.sourceQuestion = question
+
+            // 这个款有类似款 → 给个按钮提醒
+            if usedCodes.count == 1, let hit = Rules.find(usedCodes[0], in: products) {
+                let sibs = SimilarCodes.siblings(of: hit.sku)
+                if !sibs.isEmpty, !line.quickReplies.contains(where: { $0.contains("类似款") }) {
+                    line.quickReplies.append("\(hit.sku) 类似款")
+                }
+            }
             line.images = imagesFor(question: effective, answer: answer)
             if let turn = result.turn, turn.kind == "choose" {
                 line.options = turn.options
