@@ -16,8 +16,8 @@ targets:
       properties:
         CFBundleDisplayName: AI小助手
         CFBundleShortVersionString: "1.9.0"
-        CFBundleVersion: "208"
-        BuildTime: "2026-11-29 15:29"
+        CFBundleVersion: "209"
+        BuildTime: "2026-12-05 17:18"
         UILaunchScreen:
           UIColorName: LaunchBackground
         UIUserInterfaceStyle: Light

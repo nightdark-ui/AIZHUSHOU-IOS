@@ -713,6 +713,38 @@ final class AppStore: ObservableObject {
             return
         }
 
+        // 「2053 类似款」「2053 同款」→ 列出同组款 + 图片
+        let wantsSimilar = question.contains("类似款") || question.contains("同款")
+            || question.contains("相似") || question.contains("一样的花")
+        if wantsSimilar, let code = Rules.extractCodes(question).first,
+           let hit = Rules.find(code, in: products) {
+            let sibs = SimilarCodes.siblings(of: hit.sku)
+            var line = ChatLine(role: "assistant", text: "", mode: "rule")
+            if sibs.isEmpty {
+                line.text = greet("\(hit.sku) 在对照表里没有类似款。")
+            } else {
+                var text = greet("\(hit.sku) 的类似款（同组 \(sibs.count) 个）：\n" + sibs.joined(separator: "、"))
+                var paths: [String] = []
+                for path in library.images(for: hit.sku, limit: 1) where !paths.contains(path) { paths.append(path) }
+                for s in sibs {
+                    if let sp = Rules.find(s, in: products) {
+                        for path in library.images(for: sp.sku, limit: 1) where !paths.contains(path) {
+                            paths.append(path)
+                        }
+                    }
+                }
+                if paths.isEmpty {
+                    text += "\n（图库里这些款都没有图片）"
+                } else {
+                    text += "\n图片顺序：\(hit.sku)、\(sibs.joined(separator: "、"))"
+                }
+                line.text = text
+                line.images = paths
+            }
+            chat.append(line)
+            return
+        }
+
         // 「全部给我图片」→ 把上一轮列表里的款都发图
         let wantsAllImages = (question.contains("图片") || question.contains("照片"))
             && (question.contains("全部") || question.contains("所有") || question.contains("都要")
@@ -834,6 +866,15 @@ final class AppStore: ObservableObject {
                 line.options = turn.options
                 line.optionIntent = turn.intent
             }
+            // 单款图片：顺带说明同组还有哪些
+            if wantsImageFlag(effective), usedCodes.count == 1,
+               let hit = Rules.find(usedCodes[0], in: products) {
+                let sibs = SimilarCodes.siblings(of: hit.sku)
+                if !sibs.isEmpty {
+                    line.text += "\n（同组类似款：\(sibs.joined(separator: "、"))，图片已一并附上）"
+                }
+            }
+
             let wantsImage = effective.contains("图片") || effective.contains("照片")
             if wantsImage && line.options.isEmpty {
                 let missing = missingImageSkus(question: effective)
@@ -990,8 +1031,21 @@ final class AppStore: ObservableObject {
             for path in library.images(for: p.sku, limit: limit) where !out.contains(path) {
                 out.append(path)
             }
+            // 同组类似款也带上（每款 1 张，最多 3 个）
+            var added = 0
+            for sib in SimilarCodes.siblings(of: p.sku) where added < 3 {
+                guard let sp = Rules.find(sib, in: products) else { continue }
+                for path in library.images(for: sp.sku, limit: 1) where !out.contains(path) {
+                    out.append(path)
+                    added += 1
+                }
+            }
         }
         return out
+    }
+
+    private func wantsImageFlag(_ text: String) -> Bool {
+        text.contains("图片") || text.contains("照片") || text.contains("长什么样")
     }
 
     /// 从一段文字里找出真实存在、且确实被提到的款号
