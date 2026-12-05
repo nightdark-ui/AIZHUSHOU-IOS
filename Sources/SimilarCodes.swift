@@ -714,7 +714,7 @@ enum SimilarCodes {
     static func siblings(of code: String) -> [String] {
         let raw = code.trimmingCharacters(in: .whitespaces).upper()
         if let v = groups[raw] { return v }
-        let noHash = raw.replacingOccurrences(of: "#", with: "")
+        let noHash = raw.replacingOccurrences(of: "#", with: "").uppercased()
         if let v = groups[noHash] { return v }
         if !noHash.hasSuffix("#"), let v = groups[noHash + "#"] { return v }
         return []
