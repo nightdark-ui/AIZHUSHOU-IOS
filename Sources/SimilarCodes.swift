@@ -712,7 +712,7 @@ enum SimilarCodes {
 
     /// 查同组款号（自动兼容大小写、末尾 #）
     static func siblings(of code: String) -> [String] {
-        let raw = code.trimmingCharacters(in: .whitespaces).upper()
+        let raw = code.trimmingCharacters(in: .whitespaces).uppercased()
         if let v = groups[raw] { return v }
         let noHash = raw.replacingOccurrences(of: "#", with: "").uppercased()
         if let v = groups[noHash] { return v }
