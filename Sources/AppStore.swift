@@ -866,15 +866,6 @@ final class AppStore: ObservableObject {
                 line.options = turn.options
                 line.optionIntent = turn.intent
             }
-            // 单款图片：顺带说明同组还有哪些
-            if wantsImageFlag(effective), usedCodes.count == 1,
-               let hit = Rules.find(usedCodes[0], in: products) {
-                let sibs = SimilarCodes.siblings(of: hit.sku)
-                if !sibs.isEmpty {
-                    line.text += "\n（同组类似款：\(sibs.joined(separator: "、"))，图片已一并附上）"
-                }
-            }
-
             let wantsImage = effective.contains("图片") || effective.contains("照片")
             if wantsImage && line.options.isEmpty {
                 let missing = missingImageSkus(question: effective)
@@ -1030,15 +1021,6 @@ final class AppStore: ObservableObject {
             let limit = codes.count == 1 ? (wantsImage ? 4 : 2) : 1
             for path in library.images(for: p.sku, limit: limit) where !out.contains(path) {
                 out.append(path)
-            }
-            // 同组类似款也带上（每款 1 张，最多 3 个）
-            var added = 0
-            for sib in SimilarCodes.siblings(of: p.sku) where added < 3 {
-                guard let sp = Rules.find(sib, in: products) else { continue }
-                for path in library.images(for: sp.sku, limit: 1) where !out.contains(path) {
-                    out.append(path)
-                    added += 1
-                }
             }
         }
         return out
